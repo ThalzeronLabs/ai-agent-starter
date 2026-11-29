@@ -234,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cases", default=DEFAULT_CASES, help=f"JSONL case file (default: {DEFAULT_CASES}).")
     parser.add_argument("--docs", default="docs-example", help="Document folder the cases are about.")
     parser.add_argument("--retriever", default="bm25", choices=RETRIEVERS)
+    parser.add_argument("--embedding-model", help="Override the model used by --retriever embeddings.")
     parser.add_argument("--live", action="store_true", help="Ask the real Claude API instead of the offline fake.")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Model for --live runs.")
     parser.add_argument("--min-recall", type=float, default=0.9, help="Fail below this mean citation recall.")
@@ -251,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     output.add_argument("--markdown", action="store_true", help="Print GitHub-flavored Markdown tables.")
     parser.add_argument("--max-chars", type=int, default=900, help="Soft chunk size (minimum 100). Evaluation citation tags assume the default 900.")
     args = parser.parse_args(argv)
+    if args.embedding_model and args.retriever != "embeddings":
+        parser.error("--embedding-model requires --retriever embeddings")
     if args.max_chars < 100:
         parser.error("--max-chars must be at least 100")
 
@@ -261,7 +264,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"Unknown case IDs: {', '.join(sorted(unknown))}. Valid IDs: {', '.join(sorted(valid_ids))}")
     if args.only:
         cases = [case for case in cases if case.id in args.only]
-    index = build_retriever(args.docs, args.retriever, max_chars=args.max_chars)
+    retriever_args = {"max_chars": args.max_chars}
+    if args.embedding_model:
+        retriever_args["model_name"] = args.embedding_model
+    index = build_retriever(args.docs, args.retriever, **retriever_args)
     if args.live:
         import anthropic
 
