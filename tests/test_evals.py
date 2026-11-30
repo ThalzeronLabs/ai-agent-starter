@@ -287,3 +287,19 @@ def test_the_offline_report_is_labelled_a_pipeline_baseline(capsys):
     assert capsys.readouterr().out.startswith("Pipeline baseline (offline stand-in, not a score of the agent)")
     assert main([*args, "--json"]) == 0
     assert _json.loads(capsys.readouterr().out)["kind"] == "pipeline-baseline"
+
+
+def test_eval_forwards_embeddings_model_override(monkeypatch):
+    from agent_starter import evals
+    from agent_starter.retrieval import BM25Index
+
+    calls = []
+
+    def build(folder, kind, **kwargs):
+        calls.append((folder, kind, kwargs))
+        return BM25Index.from_folder(folder, max_chars=kwargs["max_chars"])
+
+    monkeypatch.setattr(evals, "build_retriever", build)
+    docs = str(ROOT / "docs-example")
+    assert main(["--docs", docs, "--retriever", "embeddings", "--embedding-model", "test/multilingual"]) == 0
+    assert calls == [(docs, "embeddings", {"max_chars": 900, "model_name": "test/multilingual"})]

@@ -250,6 +250,56 @@ question because "app" matches "authenticator app". The coverage rule fixes that
 `--live` run scores the agent itself, on what Claude does with the same results; no live score is published here yet.
 Add your own cases next to your own documents.
 
+### Portuguese questions over English documents
+
+The six cases in `evals/cases.pt.jsonl` measure a separate cross-language task.
+Run the offline pipeline with:
+
+```bash
+python -m agent_starter.evals --cases evals/cases.pt.jsonl --markdown
+python -m agent_starter.evals --cases evals/cases.pt.jsonl --retriever embeddings \
+  --embedding-model sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 --markdown
+```
+
+To reproduce the retrieval counts on their own, run this from the repository root.
+Install the optional embeddings dependencies first with `pip install -e ".[embeddings]"`.
+The snippet prints the retrieved chunk IDs and checks for an expected citation
+among the first four results. It excludes the case with no answer in the corpus
+and does not call the Claude API.
+
+```bash
+python - <<'PYTHON'
+from agent_starter.evals import load_cases
+from agent_starter.retrieval import build_retriever
+
+cases = [
+    case for case in load_cases("evals/cases.pt.jsonl") if case.expected_citations
+]
+backends = {
+    "bm25": {},
+    "embeddings": {
+        "model_name": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    },
+}
+for backend, options in backends.items():
+    index = build_retriever("docs-example", backend, max_chars=900, **options)
+    hits = 0
+    for case in cases:
+        refs = [chunk.ref for chunk, _ in index.search(case.question, k=4)]
+        matched = bool(set(case.expected_citations).intersection(refs))
+        print(f"{backend} {case.id}: {'hit' if matched else 'miss'} {refs}")
+        hits += matched
+    print(f"{backend} top-4: {hits}/{len(cases)}")
+PYTHON
+```
+
+The retrieval-only result was **1/5 with BM25** and **5/5 with multilingual MiniLM**.
+The full offline answer/citation check above passed **1/6** with each retriever.
+Both runs failed the default answer gate. The deterministic stand-in still checks
+literal question-term overlap when choosing an answer, which can reject a relevant
+passage in another language. The Portuguese results are reported separately from
+the regular English CI suite.
+
 ## Tests
 
 ```bash
